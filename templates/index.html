@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sistem Presensi Pameran · TF-IDF + BM25F Global Ranking</title>
+  <link rel="stylesheet" href="/static/style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <div class="brand">
+        <div class="brand-badge">QR/BC</div>
+        <div>
+          <h1>ExpoPresence <span class="tag-pill">TF-IDF + BM25F</span></h1>
+          <p class="subtitle">Sistem Presensi Pameran, Tag Barcode &amp; Global Ranking Algoritmik</p>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <button id="btn-open-scanner" class="btn btn-primary" type="button">
+          Tag Barcode
+        </button>
+        <button id="btn-share-global" class="btn btn-outline" type="button">
+          Bagikan Ranking
+        </button>
+        <div id="auth-area" class="auth-area">
+          <button id="btn-open-auth" class="btn btn-secondary" type="button">Masuk / Daftar</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="container main-layout">
+    <!-- Visitor Status & Progress Banner -->
+    <section class="card hero-stats">
+      <div class="hero-copy">
+        <span class="eyebrow">Pameran Inovasi Digital 2026</span>
+        <h2>Kunjungi Stan, Tag Barcode, Beri Ulasan Terverifikasi &amp; Raih Lencana</h2>
+        <p id="hero-user-status">
+          Masuk untuk mencatat kunjungan barcode Anda, menulis rating &amp; komentar terverifikasi, serta mengumpulkan reward lencana.
+        </p>
+      </div>
+      <div class="stats-grid">
+        <div class="stat-box">
+          <span class="stat-label">Kunjungan Stan</span>
+          <strong id="stat-visits" class="stat-value">0 / 6</strong>
+        </div>
+        <div class="stat-box">
+          <span class="stat-label">Lencana Terbuka</span>
+          <strong id="stat-badges" class="stat-value">0 / 6</strong>
+        </div>
+        <div class="stat-box">
+          <span class="stat-label">Poin Reward</span>
+          <strong id="stat-points" class="stat-value">0 pts</strong>
+        </div>
+        <div class="stat-box">
+          <span class="stat-label">Penentu Ranking</span>
+          <strong class="stat-value algo-lock">Algoritma</strong>
+        </div>
+      </div>
+    </section>
+
+    <!-- Navigation Tabs -->
+    <nav class="tabs" role="tablist">
+      <button class="tab-btn active" data-tab="tab-ranking" type="button">Ranking Global (Algoritma)</button>
+      <button class="tab-btn" data-tab="tab-booths" type="button">Jelajahi Stan &amp; Barcode</button>
+      <button class="tab-btn" data-tab="tab-badges" type="button">Reward Lencana &amp; Share</button>
+    </nav>
+
+    <!-- TAB 1: Global Ranking (Strictly Algorithm-Determined) -->
+    <section id="tab-ranking" class="tab-panel active">
+      <div class="card algo-banner">
+        <div>
+          <h3>Peringkat Global Pameran (Dikunci oleh Algoritma)</h3>
+          <p>
+            Urutan peringkat di bawah <strong>ditentukan sepenuhnya oleh algoritma TF-IDF + BM25F</strong> (40% BM25F Multi-Field, 20% TF-IDF Informativitas Komentar, 25% Bayesian Rating, 15% Presensi Terverifikasi). Pengguna tidak dapat mengubah urutan secara manual maupun melakukan upvote.
+          </p>
+        </div>
+        <div class="algo-terms-wrap">
+          <span class="terms-label">Kata Kunci Global Ekstraksi TF-IDF:</span>
+          <div id="global-query-terms" class="terms-list"></div>
+        </div>
+      </div>
+
+      <div id="ranking-list" class="ranking-list"></div>
+    </section>
+
+    <!-- TAB 2: Booths & Barcode Check-in + Verified Rating/Comment -->
+    <section id="tab-booths" class="tab-panel">
+      <div class="section-head">
+        <div>
+          <h3>Daftar Stan Pameran &amp; Tag Barcode</h3>
+          <p>Lakukan tag barcode di setiap stan untuk memverifikasi kehadiran dan membuka formulir rating &amp; komentar.</p>
+        </div>
+        <button id="btn-scan-from-tab" class="btn btn-primary" type="button">Scan / Input Barcode</button>
+      </div>
+      <div id="booths-grid" class="booths-grid"></div>
+    </section>
+
+    <!-- TAB 3: Badges & Share -->
+    <section id="tab-badges" class="tab-panel">
+      <div class="section-head">
+        <div>
+          <h3>Koleksi Reward Lencana</h3>
+          <p>Selesaikan misi kunjungan barcode, ulasan terverifikasi, dan bagikan pencapaian Anda untuk membuka seluruh lencana.</p>
+        </div>
+        <button id="btn-share-badges" class="btn btn-primary" type="button">Bagikan Pencapaian Saya</button>
+      </div>
+      <div id="badges-grid" class="badges-grid"></div>
+    </section>
+  </main>
+
+  <!-- Toast Notification -->
+  <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+  <!-- Auth Modal -->
+  <div id="modal-auth" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-backdrop" data-close="modal-auth"></div>
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>Masuk atau Daftar Pengunjung</h3>
+        <button class="modal-close" data-close="modal-auth" type="button">&times;</button>
+      </div>
+      <div class="auth-switch">
+        <button id="switch-login" class="auth-tab active" type="button">Masuk</button>
+        <button id="switch-register" class="auth-tab" type="button">Daftar Baru</button>
+      </div>
+
+      <form id="form-login" class="form-stack">
+        <label>Username atau Email
+          <input id="login-username" type="text" required placeholder="cth: pengunjung1" />
+        </label>
+        <label>Kata Sandi
+          <input id="login-password" type="password" required placeholder="Minimal 6 karakter" />
+        </label>
+        <button class="btn btn-primary" type="submit">Masuk Sekarang</button>
+        <div class="demo-box">
+          <span>Akun Demo Cepat (password: <code>pameran123</code>):</span>
+          <div class="demo-buttons">
+            <button type="button" class="btn btn-xs btn-outline demo-login-btn" data-user="pengunjung1">pengunjung1 (Baru)</button>
+            <button type="button" class="btn btn-xs btn-outline demo-login-btn" data-user="siti_n">siti_n (Aktif)</button>
+          </div>
+        </div>
+      </form>
+
+      <form id="form-register" class="form-stack hidden">
+        <label>Nama Lengkap
+          <input id="reg-fullname" type="text" required placeholder="Nama Anda" />
+        </label>
+        <label>Username
+          <input id="reg-username" type="text" required pattern="[a-zA-Z0-9_]+" placeholder="huruf_angka_underscore" />
+        </label>
+        <label>Email
+          <input id="reg-email" type="email" required placeholder="nama@email.com" />
+        </label>
+        <label>Kata Sandi
+          <input id="reg-password" type="password" required minlength="6" placeholder="Minimal 6 karakter" />
+        </label>
+        <button class="btn btn-primary" type="submit">Buat Akun &amp; Masuk</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Barcode Scanner Modal -->
+  <div id="modal-scanner" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-backdrop" data-close="modal-scanner"></div>
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>Tag Barcode Presensi Stan</h3>
+        <button class="modal-close" data-close="modal-scanner" type="button">&times;</button>
+      </div>
+      <p class="modal-desc">Masukkan kode barcode stan secara manual, gunakan kamera (jika didukung browser), atau pilih simulasi kode stan di bawah.</p>
+
+      <div id="camera-box" class="camera-box hidden">
+        <video id="scanner-video" playsinline muted></video>
+        <span class="camera-hint">Arahkan kamera ke barcode Code39 stan...</span>
+      </div>
+      <div class="camera-controls">
+        <button id="btn-toggle-camera" class="btn btn-outline btn-sm" type="button">Aktifkan Kamera Scanner</button>
+      </div>
+
+      <form id="form-barcode" class="form-stack">
+        <label>Kode Barcode Stan
+          <input id="barcode-input" type="text" required placeholder="Contoh: EXH-AI-001" />
+        </label>
+        <button class="btn btn-primary" type="submit">Catat Presensi Barcode</button>
+      </form>
+
+      <div class="quick-barcodes">
+        <span>Simulasi Cepat Tag Barcode Stan:</span>
+        <div id="quick-barcode-chips" class="chip-grid"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Booth Detail & Review Modal -->
+  <div id="modal-booth" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-backdrop" data-close="modal-booth"></div>
+    <div class="modal-card modal-lg">
+      <div class="modal-header">
+        <div>
+          <span id="detail-category" class="tag-pill"></span>
+          <h3 id="detail-name">Detail Stan</h3>
+        </div>
+        <button class="modal-close" data-close="modal-booth" type="button">&times;</button>
+      </div>
+      <div id="detail-body"></div>
+    </div>
+  </div>
+
+  <!-- Share Modal -->
+  <div id="modal-share" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-backdrop" data-close="modal-share"></div>
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>Bagikan ke Publik &amp; Raih Lencana</h3>
+        <button class="modal-close" data-close="modal-share" type="button">&times;</button>
+      </div>
+      <p class="modal-desc">Bagikan peringkat algoritmik atau pencapaian lencana Anda. Aktivitas berbagi membuka lencana <strong>Duta Pameran</strong>!</p>
+      <textarea id="share-preview" class="share-preview" rows="5" readonly></textarea>
+      <div class="share-actions">
+        <button id="btn-native-share" class="btn btn-primary" type="button">Bagikan (Web Share / Salin)</button>
+        <button id="btn-copy-share" class="btn btn-outline" type="button">Salin Teks</button>
+        <a id="link-share-wa" class="btn btn-success" target="_blank" rel="noopener">WhatsApp</a>
+        <a id="link-share-x" class="btn btn-secondary" target="_blank" rel="noopener">Bagikan ke X</a>
+      </div>
+    </div>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
